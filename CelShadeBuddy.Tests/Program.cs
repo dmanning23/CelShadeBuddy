@@ -10,9 +10,24 @@ namespace CelShadeBuddy.Tests
         public static int Main()
         {
             SettingsTests.Run();
+            RunEffectTests();
 
             Console.WriteLine(Check.Failures == 0 ? "All tests passed." : $"{Check.Failures} test(s) failed.");
             return Check.Failures == 0 ? 0 : 1;
+        }
+
+        static void RunEffectTests()
+        {
+            try
+            {
+                using var game = new TestGame();
+                game.Run();
+                Check.That("effect tests ran to the end", game.Finished);
+            }
+            catch (Exception ex)
+            {
+                Check.That("effect tests", false, ex.ToString());
+            }
         }
     }
 

@@ -5,9 +5,23 @@ using System;
 
 namespace CelShadeBuddy
 {
+    /// <summary>
+    /// Draws characters with flat bands of light and an ink outline, on top of
+    /// whatever has already been drawn.
+    /// Each frame: call BeginDraw and draw the characters with their lights, call
+    /// BeginUnlit and draw them again with white ambient light only, then call Draw.
+    /// Draw the characters with BlendState.AlphaBlend.
+    /// </summary>
     public class CelShade : IDisposable
     {
         #region Fields
+
+        enum Stage
+        {
+            Idle,
+            Lit,
+            Unlit
+        }
 
         SpriteBatch SpriteBatch { get; set; }
         GraphicsDevice GraphicsDevice { get; set; }
@@ -15,13 +29,13 @@ namespace CelShadeBuddy
         Effect celShadeEffect;
 
         RenderTargetBinding[] prevRenderTargets;
+        Viewport prevViewport;
+        Stage stage = Stage.Idle;
 
-        readonly bool useTransparency;
-        RenderTarget2D sceneRenderTarget;
-        RenderTarget2D renderTarget1;
-        RenderTarget2D renderTarget2;
+        RenderTarget2D litRenderTarget;
+        RenderTarget2D unlitRenderTarget;
 
-        // Choose what display settings the bloom should use.
+        // Choose what display settings the cel shading should use.
         public CelShadeSettings Settings
         {
             get { return settings; }
@@ -32,18 +46,17 @@ namespace CelShadeBuddy
 
         #endregion
 
-        public CelShade(GraphicsDeviceManager device, bool useTransparency = true)
+        /// <summary>
+        /// Create this in the constructor of your Game, before the graphics device exists.
+        /// </summary>
+        public CelShade(GraphicsDeviceManager device)
         {
-            this.useTransparency = useTransparency;
-            if (useTransparency)
+            //Switching render targets normally erases the back buffer, which would lose the background.
+            device.PreparingDeviceSettings += (sender, e) =>
             {
-
-                device.PreparingDeviceSettings += (sender, e) =>
-                {
-                    e.GraphicsDeviceInformation.PresentationParameters.RenderTargetUsage =
-                        RenderTargetUsage.PreserveContents;
-                };
-            }
+                e.GraphicsDeviceInformation.PresentationParameters.RenderTargetUsage =
+                    RenderTargetUsage.PreserveContents;
+            };
         }
 
         #region Initialization
@@ -56,39 +69,34 @@ namespace CelShadeBuddy
             GraphicsDevice = graphicsDevice;
             SpriteBatch = spriteBatch;
 
-            //TODO: any more effects needed?
             celShadeEffect = content.Load<Effect>("CelShade");
 
             Resize();
         }
 
+        /// <summary>
+        /// Call this after the size of the back buffer changes.
+        /// </summary>
         public void Resize()
         {
-            // Look up the resolution and format of our main backbuffer.
+            litRenderTarget?.Dispose();
+            unlitRenderTarget?.Dispose();
+            litRenderTarget = CreateRenderTarget();
+            unlitRenderTarget = CreateRenderTarget();
+        }
+
+        RenderTarget2D CreateRenderTarget()
+        {
             PresentationParameters pp = GraphicsDevice.PresentationParameters;
 
-            int width = pp.BackBufferWidth;
-            int height = pp.BackBufferHeight;
+            //A minimized window can have a size of zero, which isn't a valid render target.
+            int width = Math.Max(pp.BackBufferWidth, 1);
+            int height = Math.Max(pp.BackBufferHeight, 1);
 
-            SurfaceFormat format = pp.BackBufferFormat;
-
-            // Create a texture for rendering the main scene, prior to applying bloom.
-            sceneRenderTarget?.Dispose();
-            sceneRenderTarget = new RenderTarget2D(GraphicsDevice, width, height, false,
-                                                   format, pp.DepthStencilFormat, pp.MultiSampleCount,
-                                                   RenderTargetUsage.PreserveContents);
-
-            // Create two rendertargets for the bloom processing. These are half the
-            // size of the backbuffer, in order to minimize fillrate costs. Reducing
-            // the resolution in this way doesn't hurt quality, because we are going
-            // to be blurring the bloom images in any case.
-            width /= 2;
-            height /= 2;
-
-            renderTarget1?.Dispose();
-            renderTarget2?.Dispose();
-            renderTarget1 = new RenderTarget2D(GraphicsDevice, width, height, false, format, DepthFormat.None);
-            renderTarget2 = new RenderTarget2D(GraphicsDevice, width, height, false, format, DepthFormat.None);
+            //Lights can add up to more than 1. HdrBlendable keeps those values, an 8-bit format would clip them.
+            return new RenderTarget2D(GraphicsDevice, width, height, false,
+                                      SurfaceFormat.HdrBlendable, pp.DepthStencilFormat, pp.MultiSampleCount,
+                                      RenderTargetUsage.PreserveContents);
         }
 
         /// <summary>
@@ -96,13 +104,11 @@ namespace CelShadeBuddy
         /// </summary>
         public void Dispose()
         {
-            sceneRenderTarget.Dispose();
-            renderTarget1.Dispose();
-            renderTarget2.Dispose();
+            litRenderTarget?.Dispose();
+            unlitRenderTarget?.Dispose();
 
-            sceneRenderTarget = null;
-            renderTarget1 = null;
-            renderTarget2 = null;
+            litRenderTarget = null;
+            unlitRenderTarget = null;
         }
 
         #endregion
@@ -110,87 +116,87 @@ namespace CelShadeBuddy
         #region Draw
 
         /// <summary>
-        /// This should be called at the very start of the scene rendering. The bloom
-        /// component uses it to redirect drawing into its custom rendertarget, so it
-        /// can capture the scene image in preparation for applying the bloom filter.
+        /// Call this after drawing the background, then draw the characters with their lights.
         /// </summary>
         public void BeginDraw()
         {
+            ChangeStage(Stage.Idle, Stage.Lit, "BeginDraw was called twice. Finish with BeginUnlit and Draw first.");
+
             prevRenderTargets = GraphicsDevice.GetRenderTargets();
-            GraphicsDevice.SetRenderTarget(sceneRenderTarget);
-            if (useTransparency)
-            {
-                GraphicsDevice.Clear(Color.Transparent);
-            }
+            prevViewport = GraphicsDevice.Viewport;
+
+            BeginCapture(litRenderTarget);
         }
 
         /// <summary>
-        /// This is where it all happens. Grabs a scene that has already been rendered,
-        /// and uses postprocess magic to add a glowing bloom effect over the top of it.
+        /// Call this after BeginDraw, then draw the same characters again
+        /// with white ambient light and no other lights.
+        /// </summary>
+        public void BeginUnlit()
+        {
+            ChangeStage(Stage.Lit, Stage.Unlit, "BeginUnlit must be called after BeginDraw.");
+
+            BeginCapture(unlitRenderTarget);
+        }
+
+        /// <summary>
+        /// Bands the light, adds the outline, and draws the result over the
+        /// render target that was active when BeginDraw was called.
         /// </summary>
         public void Draw(GameTime gameTime)
         {
-            //TODO: this is copied from the BloomComponent library but needs to be rewritten
+            ChangeStage(Stage.Unlit, Stage.Idle, "Draw must be called after BeginDraw and BeginUnlit.");
 
-            // GraphicsDevice.SamplerStates[1] = SamplerState.LinearClamp;
+            //This also sets the viewport to the whole target, which lines up with the captures.
+            GraphicsDevice.SetRenderTargets(prevRenderTargets);
 
-            // // Pass 1: draw the scene into rendertarget 1, using a
-            // // shader that extracts only the brightest parts of the image.
-            // bloomExtractEffect.Parameters["CelShadeThreshold"].SetValue(Settings.CelShadeThreshold);
+            SetEffectParameters();
 
-            // DrawFullscreenQuad(sceneRenderTarget, renderTarget1, bloomExtractEffect);
+            SpriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, null, null, celShadeEffect);
+            SpriteBatch.Draw(litRenderTarget, Vector2.Zero, Color.White);
+            SpriteBatch.End();
 
-            // // Pass 2: draw from rendertarget 1 into rendertarget 2,
-            // // using a shader to apply a horizontal gaussian blur filter.
-            // SetBlurEffectParameters(1.0f / (float)renderTarget1.Width, 0);
+            //The unlit target can't stay bound as a texture, because the next round draws into it.
+            GraphicsDevice.Textures[1] = null;
+            GraphicsDevice.Viewport = prevViewport;
+        }
 
-            // DrawFullscreenQuad(renderTarget1, renderTarget2, gaussianBlurEffect);
-
-            // // Pass 3: draw from rendertarget 2 back into rendertarget 1,
-            // // using a shader to apply a vertical gaussian blur filter.
-            // SetBlurEffectParameters(0, 1.0f / (float)renderTarget1.Height);
-
-            // DrawFullscreenQuad(renderTarget2, renderTarget1, gaussianBlurEffect);
-
-            // // Pass 4: draw both rendertarget 1 and the original scene
-            // // image back into the main backbuffer, using a shader that
-            // // combines them to produce the final bloomed result.
-            // GraphicsDevice.SetRenderTargets(prevRenderTargets);
-
-            // EffectParameterCollection parameters = bloomCombineEffect.Parameters;
-
-            // parameters["CelShadeIntensity"].SetValue(Settings.CelShadeIntensity);
-            // parameters["BaseIntensity"].SetValue(Settings.BaseIntensity);
-            // parameters["CelShadeSaturation"].SetValue(Settings.CelShadeSaturation);
-            // parameters["BaseSaturation"].SetValue(Settings.BaseSaturation);
-            // parameters["BaseTexture"].SetValue(sceneRenderTarget);
-            // GraphicsDevice.Textures[1] = sceneRenderTarget;
-
-            // Viewport viewport = GraphicsDevice.Viewport;
-
-            // DrawFullscreenQuad(renderTarget1, viewport.Width, viewport.Height, bloomCombineEffect, useTransparency ? BlendState.AlphaBlend : BlendState.Opaque);
+        void ChangeStage(Stage expected, Stage next, string error)
+        {
+            if (stage != expected)
+            {
+                throw new InvalidOperationException(error);
+            }
+            stage = next;
         }
 
         /// <summary>
-        /// Helper for drawing a texture into a rendertarget, using
-        /// a custom shader to apply postprocessing effects.
+        /// Send all drawing to an empty target, in the same viewport the game was using.
         /// </summary>
-        void DrawFullscreenQuad(Texture2D texture, RenderTarget2D renderTarget, Effect effect)
+        void BeginCapture(RenderTarget2D renderTarget)
         {
             GraphicsDevice.SetRenderTarget(renderTarget);
-
-            DrawFullscreenQuad(texture, renderTarget.Width, renderTarget.Height, effect, BlendState.Opaque);
+            GraphicsDevice.Clear(Color.Transparent);
+            GraphicsDevice.Viewport = prevViewport;
         }
 
-        /// <summary>
-        /// Helper for drawing a texture into the current rendertarget,
-        /// using a custom shader to apply postprocessing effects.
-        /// </summary>
-        void DrawFullscreenQuad(Texture2D texture, int width, int height, Effect effect, BlendState blend)
+        void SetEffectParameters()
         {
-            SpriteBatch.Begin(0, blend, null, null, null, effect);
-            SpriteBatch.Draw(texture, new Rectangle(0, 0, width, height), Color.White);
-            SpriteBatch.End();
+            //With no width, ink would still show through soft edges and darken them, so use clear ink.
+            Vector4 ink = Vector4.Zero;
+            if (Settings.OutlineWidth > 0f)
+            {
+                ink = Color.FromNonPremultiplied(Settings.OutlineColor.ToVector4()).ToVector4();
+            }
+
+            EffectParameterCollection parameters = celShadeEffect.Parameters;
+            parameters["UnlitTexture"].SetValue(unlitRenderTarget);
+            parameters["TexelSize"].SetValue(new Vector2(1f / litRenderTarget.Width, 1f / litRenderTarget.Height));
+            parameters["Bands"].SetValue((float)Settings.Bands);
+            parameters["AmbientLevel"].SetValue(Settings.AmbientLevel);
+            parameters["ShadowBrightness"].SetValue(Settings.ShadowBrightness);
+            parameters["OutlineWidth"].SetValue(Settings.OutlineWidth);
+            parameters["OutlineColor"].SetValue(ink);
         }
 
         #endregion

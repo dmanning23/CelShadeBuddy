@@ -25,7 +25,7 @@ namespace CelShadeBuddyExample
             {
                 GraphicsProfile = GraphicsProfile.HiDef
             };
-            bloom = new CelShade(graphics, false);
+            bloom = new CelShade(graphics);
             Content.RootDirectory = "Content";
         }
 

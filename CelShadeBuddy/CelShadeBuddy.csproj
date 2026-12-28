@@ -5,7 +5,7 @@
     <Version>5.0.0</Version>
     <Title>CelShadeBuddy</Title>
     <Authors>dmanning23</Authors>
-    <description>Add bloom effect to MonoGame projects</description>
+    <description>Add cel shading to 2D characters in MonoGame projects</description>
     <PackageProjectUrl>https://github.com/dmanning23/CelShadeBuddy</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/dmanning23/CelShadeBuddy</RepositoryUrl>

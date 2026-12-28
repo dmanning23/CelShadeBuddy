@@ -1,23 +1,30 @@
-﻿using CelShadeBuddy;
+using CelShadeBuddy;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using RenderBuddy;
 
 namespace CelShadeBuddyExample
 {
     /// <summary>
-    /// This is the main type for your game.
+    /// Two fighters in front of a background picture, lit from the direction of the mouse.
+    /// A changes the preset, Space turns the effect on and off, Escape quits.
     /// </summary>
     public class Game1 : Game
     {
-        GraphicsDeviceManager graphics;
+        readonly GraphicsDeviceManager graphics;
+        readonly CelShade celShade;
+        readonly Renderer renderer;
+        readonly DirectionLight light = new DirectionLight(Vector3.UnitZ, Color.White);
+
         SpriteBatch spriteBatch;
-
         Texture2D background;
-        CelShade bloom;
+        TextureInfo whiteFighter;
+        TextureInfo redFighter;
 
-        bool buttonPressed;
-        int SettingsIndex { get; set; } = 0;
+        KeyboardState prevKeyboard;
+        int presetIndex = 0;
+        bool effectOn = true;
 
         public Game1()
         {
@@ -25,101 +32,165 @@ namespace CelShadeBuddyExample
             {
                 GraphicsProfile = GraphicsProfile.HiDef
             };
-            bloom = new CelShade(graphics);
             Content.RootDirectory = "Content";
-        }
+            IsMouseVisible = true;
 
-        /// <summary>
-        /// LoadContent will be called once per game and is the place to load
-        /// all of your content.
-        /// </summary>
-        protected override void LoadContent()
-        {
-            // Create a new SpriteBatch, which can be used to draw textures.
-            spriteBatch = new SpriteBatch(GraphicsDevice);
+            //This has to be created here, before the graphics device exists.
+            celShade = new CelShade(graphics);
 
-            bloom.LoadContent(spriteBatch, Content, GraphicsDevice);
-
-            //Use either a custom bloom config or one of the prebuilt ones
-            //bloom.Settings = new CelShadeSettings("catpants", 0, 2, 1.1f, 0.1f, 1, 1);
-            bloom.Settings = CelShadeSettings.PresetSettings[SettingsIndex];
-
-            //Load a cool picture to use as background
-            background = Content.Load<Texture2D>("Braid_screenshot8");
+            //The renderer's ambient color is 0.35, which matches AmbientLevel in the presets.
+            //Swap its default light for ours.
+            renderer = new Renderer(this, Content);
+            renderer.ClearLights();
+            renderer.DirectionLights.Add(light);
         }
 
         protected override void Initialize()
         {
+            //This calls LoadContent, which has to happen before the first Resize.
+            base.Initialize();
+
             Window.AllowUserResizing = true;
-            Window.ClientSizeChanged += (_, _) => //resize back buffer
+            Window.ClientSizeChanged += (_, _) =>
             {
                 graphics.PreferredBackBufferWidth = Window.ClientBounds.Width;
                 graphics.PreferredBackBufferHeight = Window.ClientBounds.Height;
                 graphics.ApplyChanges();
-                bloom.Resize();
+                celShade.Resize();
             };
 
-            base.Initialize();
+            ShowPreset();
         }
 
-        /// <summary>
-        /// Allows the game to run logic such as updating the world,
-        /// checking for collisions, gathering input, and playing audio.
-        /// </summary>
-        /// <param name="gameTime">Provides a snapshot of timing values.</param>
+        protected override void LoadContent()
+        {
+            spriteBatch = new SpriteBatch(GraphicsDevice);
+            celShade.LoadContent(spriteBatch, Content, GraphicsDevice);
+            renderer.LoadContent(GraphicsDevice);
+
+            background = Content.Load<Texture2D>("Braid_screenshot8");
+            whiteFighter = FighterArt.Create(GraphicsDevice, Color.White, Color.Navy);
+
+            //Not quite black, because pure black looks the same in any light.
+            redFighter = FighterArt.Create(GraphicsDevice, Color.Red, new Color(32, 32, 36));
+        }
+
+        protected override void UnloadContent()
+        {
+            celShade.Dispose();
+            renderer.Dispose();
+        }
+
         protected override void Update(GameTime gameTime)
         {
-#if !__IOS__
-            if (GamePad.GetState(PlayerIndex.One).Buttons.Back == ButtonState.Pressed || Keyboard.GetState().IsKeyDown(Keys.Escape))
+            var keyboard = Keyboard.GetState();
+
+            if (keyboard.IsKeyDown(Keys.Escape))
+            {
                 Exit();
-#endif
-
-            //Increment the bloom config
-
-            if (GamePad.GetState(PlayerIndex.One).Buttons.A == ButtonState.Pressed || Keyboard.GetState().IsKeyDown(Keys.A))
-            {
-                if (!buttonPressed)
-                {
-                    buttonPressed = true;
-
-                    SettingsIndex++;
-                    if (SettingsIndex >= CelShadeSettings.PresetSettings.Length)
-                    {
-                        SettingsIndex = 0;
-                    }
-                    bloom.Settings = CelShadeSettings.PresetSettings[SettingsIndex];
-                }
             }
-            else
+
+            if (WasPressed(keyboard, Keys.A))
             {
-                buttonPressed = false;
+                presetIndex = (presetIndex + 1) % CelShadeSettings.PresetSettings.Length;
+                ShowPreset();
             }
+
+            if (WasPressed(keyboard, Keys.Space))
+            {
+                effectOn = !effectOn;
+                ShowPreset();
+            }
+
+            prevKeyboard = keyboard;
+            PointLightAt(Mouse.GetState().Position.ToVector2());
 
             base.Update(gameTime);
         }
 
+        bool WasPressed(KeyboardState keyboard, Keys key)
+        {
+            return keyboard.IsKeyDown(key) && prevKeyboard.IsKeyUp(key);
+        }
+
+        void ShowPreset()
+        {
+            celShade.Settings = CelShadeSettings.PresetSettings[presetIndex];
+            Window.Title = effectOn ? celShade.Settings.Name : "Off";
+        }
+
         /// <summary>
-        /// This is called when the game should draw itself.
+        /// Shine the light from a spot in the window, as if it hung in front of the fighters.
         /// </summary>
-        /// <param name="gameTime">Provides a snapshot of timing values.</param>
+        void PointLightAt(Vector2 position)
+        {
+            var size = GraphicsDevice.Viewport.Bounds.Size.ToVector2();
+            var fromCenter = position - size / 2f;
+            light.Direction = Vector3.Normalize(new Vector3(fromCenter, size.Y / 2f));
+        }
+
         protected override void Draw(GameTime gameTime)
         {
-            GraphicsDevice.Clear(Color.CornflowerBlue);
+            var screen = GraphicsDevice.Viewport.Bounds;
 
-            //Start the bloom to capture everything as it is drawn
-            bloom.BeginDraw();
-
-            //Draw all your stuff
+            //The background isn't cel shaded, so draw it first, the normal way.
             spriteBatch.Begin();
-            spriteBatch.Draw(background,
-                new Rectangle(0, 0, graphics.GraphicsDevice.PresentationParameters.BackBufferWidth, graphics.GraphicsDevice.PresentationParameters.BackBufferHeight),
-                Color.White); //this example just draws a fullscreen image
+            spriteBatch.Draw(background, screen, Color.White);
             spriteBatch.End();
 
-            //This will draw the scene with bloom
-            bloom.Draw(gameTime);
+            //Two overlapping fighters, standing near the bottom of the window.
+            var feet = new Vector2(screen.Center.X, screen.Bottom - 20);
+            DrawFighter(whiteFighter, feet + new Vector2(-165, -FighterArt.Height), gameTime);
+            DrawFighter(redFighter, feet + new Vector2(-35, -FighterArt.Height), gameTime);
 
             base.Draw(gameTime);
+        }
+
+        /// <summary>
+        /// Running all three steps for each fighter gives each one its own outline.
+        /// </summary>
+        void DrawFighter(TextureInfo fighter, Vector2 position, GameTime gameTime)
+        {
+            if (!effectOn)
+            {
+                DrawLit(fighter, position);
+                return;
+            }
+
+            celShade.BeginDraw();
+            DrawLit(fighter, position);
+
+            celShade.BeginUnlit();
+            DrawUnlit(fighter, position);
+
+            celShade.Draw(gameTime);
+        }
+
+        void DrawLit(TextureInfo fighter, Vector2 position)
+        {
+            renderer.SpriteBatchBegin(BlendState.AlphaBlend, Matrix.Identity);
+            renderer.Draw(fighter, position, Color.White, Color.White, 0f, false, 1f, 0f);
+            renderer.SpriteBatchEnd();
+        }
+
+        /// <summary>
+        /// Draw a fighter's plain paint colors: white ambient light and no other lights.
+        /// </summary>
+        void DrawUnlit(TextureInfo fighter, Vector2 position)
+        {
+            //ClearLights empties the renderer's own lists, so copy them first.
+            var ambientColor = renderer.AmbientColor;
+            var directionLights = renderer.DirectionLights.ToArray();
+            var pointLights = renderer.PointLights.ToArray();
+
+            renderer.ClearLights();
+            renderer.AmbientColor = Color.White;
+
+            DrawLit(fighter, position);
+
+            renderer.AmbientColor = ambientColor;
+            renderer.DirectionLights.AddRange(directionLights);
+            renderer.PointLights.AddRange(pointLights);
         }
     }
 }

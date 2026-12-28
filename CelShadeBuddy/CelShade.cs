@@ -30,6 +30,7 @@ namespace CelShadeBuddy
 
         RenderTargetBinding[] prevRenderTargets;
         Viewport prevViewport;
+        Rectangle prevScissorRectangle;
         Stage stage = Stage.Idle;
 
         RenderTarget2D litRenderTarget;
@@ -79,6 +80,12 @@ namespace CelShadeBuddy
         /// </summary>
         public void Resize()
         {
+            //Nothing is loaded yet. LoadContent will call this again.
+            if (GraphicsDevice == null)
+            {
+                return;
+            }
+
             litRenderTarget?.Dispose();
             unlitRenderTarget?.Dispose();
             litRenderTarget = CreateRenderTarget();
@@ -124,6 +131,7 @@ namespace CelShadeBuddy
 
             prevRenderTargets = GraphicsDevice.GetRenderTargets();
             prevViewport = GraphicsDevice.Viewport;
+            prevScissorRectangle = GraphicsDevice.ScissorRectangle;
 
             BeginCapture(litRenderTarget);
         }
@@ -152,6 +160,9 @@ namespace CelShadeBuddy
 
             SetEffectParameters();
 
+            //The effect changes the sampler that reads the unlit target.
+            SamplerState prevSamplerState = GraphicsDevice.SamplerStates[1];
+
             //Only draw the area inside the game's viewport. A character cut off by its edge would
             //otherwise get an outline along the cut, out in the letterbox bars.
             SpriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, null, null, celShadeEffect);
@@ -160,7 +171,9 @@ namespace CelShadeBuddy
 
             //The unlit target can't stay bound as a texture, because the next round draws into it.
             GraphicsDevice.Textures[1] = null;
+            GraphicsDevice.SamplerStates[1] = prevSamplerState;
             GraphicsDevice.Viewport = prevViewport;
+            GraphicsDevice.ScissorRectangle = prevScissorRectangle;
         }
 
         void ChangeStage(Stage expected, Stage next, string error)

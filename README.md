@@ -8,7 +8,11 @@ It works with any normal map shader. The examples below use [RenderBuddy](https:
 ## How it works
 You draw your characters twice each frame: once with their lights (lit), and once showing only their paint colors (unlit). CelShadeBuddy uses the two pictures to do two things.
 
-**Bands.** Normal lighting fades smoothly from bright to dark. Cel shading has a few flat steps instead. A dark pixel in the lit picture might be in shadow, or it might just be dark paint. Dividing the lit color by the unlit color cancels out the paint and leaves only the light. For example, if red paint is 0.8 and the lit pixel is 0.4, that pixel got 0.4 / 0.8 = 50% light. That number is rounded down to one of the steps, and the paint is redrawn at that step's brightness. This is why white and navy clothes get their bands in the same places.
+**Bands.** Normal lighting fades smoothly from bright to dark. Cel shading has a few flat steps instead. A dark pixel in the lit picture might be in shadow, or it might just be dark paint. Dividing the lit color by the unlit color cancels out the paint and leaves only the light. For example, if red paint is 0.8 and the lit pixel is 0.4, that pixel got 0.4 / 0.8 = 50% light.
+
+That number is rounded down to one of the steps, and the paint is redrawn at that step's brightness. Only the range above `AmbientLevel` is split into steps, because ambient light keeps everything at least that bright. With the default settings, 35% to 100% is split into 3 equal steps, so the second step starts at about 57% light and the third at about 78%. The 50% pixel is therefore in the darkest band.
+
+Because the steps depend only on the light, white and navy clothes get their bands in the same places.
 
 **Outline.** Everything outside the character is transparent. For each pixel, the shader looks in eight directions, up to `OutlineWidth` pixels away. If it finds part of a character there, it puts ink behind that pixel. The result is the character's silhouette, grown by a few pixels and filled with ink.
 
@@ -85,6 +89,9 @@ void DrawFighterUnlit()
 - **Draw characters with `BlendState.AlphaBlend`**, using premultiplied textures. The content pipeline makes those by default.
 - **Outlines go around everything drawn in one round.** For separate outlines, run all three calls once per fighter. For one shared outline, draw everyone in a single round.
 - **Match `AmbientLevel` to your game's ambient light.** If it's too low, the darkest band never appears. If it's too high, too much of the character falls into it. RenderBuddy's default ambient light is 0.35, and so is the default `AmbientLevel`.
+- **Sprites without a normal map get the outline but no bands.** RenderBuddy doesn't light them, so they keep their full brightness.
+- **Point your light toward the viewer.** RenderBuddy's default light direction is (0, -1, 0.2), which is almost straight down from above. Surfaces facing the viewer get only about 0.55 light. That is just under the first step (about 0.57 with the default settings), so characters look mostly in shadow. Use a light direction with a larger z, such as (0, -1, 1).
+- **RenderBuddy's point lights are upside down in the window on OpenGL.** This happens to sprites drawn straight to the window. Characters drawn through CelShadeBuddy are lit correctly, so the two will disagree about where the light is. If your game flips its light's Y to make up for this, the light will be wrong on characters that use this effect. Directional lights are not affected.
 - **If your game draws into its own render target**, create that target with `RenderTargetUsage.PreserveContents`. Otherwise the background is erased when CelShadeBuddy switches targets. It must also be the same size as the back buffer.
 
 ## Settings

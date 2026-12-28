@@ -57,6 +57,7 @@ namespace CelShadeBuddy.Tests
             Banding();
             Outlines();
             Targets();
+            DeviceState();
             WrongOrder();
             Lifecycle();
         }
@@ -118,6 +119,15 @@ namespace CelShadeBuddy.Tests
             var half = new Color(128, 128, 128, 128);
             pixels = Render(NoOutline(), () => Fill(Box, half), () => Fill(Box, half), Color.White);
             CheckColor("no fringe", Center(pixels), Color.White);
+
+            // Faded white over white is still white, unless ink shows through the character.
+            pixels = Render(new CelShadeSettings("Default"),
+                () => Fill(Box, half), () => Fill(Box, half), Color.White);
+            CheckColor("faded character isn't inked over", Center(pixels), Color.White);
+
+            // The outline fades with the character: half ink, half background.
+            pixels = Render(new CelShadeSettings("Default"), () => Fill(Box, half), () => Fill(Box, half));
+            CheckSides("faded outline, 2 px outside", pixels, 2, Lit(Background, 1f - half.A / 255f));
 
             // Two fighters, one full round each. The second one's ink goes over the first.
             settings.OutlineColor = Color.Red;
@@ -183,6 +193,23 @@ namespace CelShadeBuddy.Tests
             Check.That("nested target restored", bound.Length == 1 && bound[0].RenderTarget == output);
         }
 
+        void DeviceState()
+        {
+            var paint = new Color(30, 30, 90);
+            var scissor = new Rectangle(5, 5, 50, 50);
+
+            // Set these after ClearOutput, because switching targets resets the scissor rectangle.
+            ClearOutput(Background);
+            device.SamplerStates[1] = SamplerState.PointWrap;
+            device.ScissorRectangle = scissor;
+            Round(NoOutline(), () => Fill(Box, paint), () => Fill(Box, paint));
+
+            var sampler = device.SamplerStates[1];
+            Check.That("sampler 1 restored", sampler == SamplerState.PointWrap, $"{sampler}");
+            var after = device.ScissorRectangle;
+            Check.That("scissor rectangle restored", after == scissor, after.ToString());
+        }
+
         void WrongOrder()
         {
             CheckThrows("BeginUnlit first", c => c.BeginUnlit());
@@ -224,6 +251,8 @@ namespace CelShadeBuddy.Tests
                 c.Dispose();
                 c.Dispose();
             });
+
+            CheckNoThrow("Resize before LoadContent", () => new CelShade(graphics).Resize());
 
             CheckNoThrow("Dispose before LoadContent", () => new CelShade(graphics).Dispose());
         }
@@ -314,19 +343,20 @@ namespace CelShadeBuddy.Tests
         {
             CheckColor($"{name}, center", Center(pixels), paint);
 
+            CheckSides($"{name}, 2 px outside", pixels, 2, ink);
+            CheckSides($"{name}, 5 px outside", pixels, 5, Background);
+        }
+
+        /// <summary>Checks the pixel n outside the middle of each side of the box.</summary>
+        void CheckSides(string name, Color[] pixels, int n, Color expected)
+        {
             // The last pixel inside the box is Right - 1, so "n pixels outside" on
             // the right and bottom starts counting from there.
             var c = Box.Center;
-            CheckSides($"{name}, 2 px outside", 2, ink);
-            CheckSides($"{name}, 5 px outside", 5, Background);
-
-            void CheckSides(string label, int n, Color expected)
-            {
-                CheckColor($"{label} left", At(pixels, Box.Left - n, c.Y), expected);
-                CheckColor($"{label} right", At(pixels, Box.Right - 1 + n, c.Y), expected);
-                CheckColor($"{label} top", At(pixels, c.X, Box.Top - n), expected);
-                CheckColor($"{label} bottom", At(pixels, c.X, Box.Bottom - 1 + n), expected);
-            }
+            CheckColor($"{name} left", At(pixels, Box.Left - n, c.Y), expected);
+            CheckColor($"{name} right", At(pixels, Box.Right - 1 + n, c.Y), expected);
+            CheckColor($"{name} top", At(pixels, c.X, Box.Top - n), expected);
+            CheckColor($"{name} bottom", At(pixels, c.X, Box.Bottom - 1 + n), expected);
         }
 
         static bool Near(Color a, Color b)

@@ -48,7 +48,7 @@ static const float2 Directions[8] =
 	float2(-1, 0), float2(-0.7071, -0.7071), float2(0, -1), float2(0.7071, -0.7071)
 };
 
-// Replaces the smooth light on a pixel with the nearest flat step of light.
+// Replaces the smooth light on a pixel with a flat step of light, rounding down.
 float3 BandLight(float3 lit, float3 unlit)
 {
 	float litSum = lit.r + lit.g + lit.b;
@@ -129,13 +129,15 @@ float4 main(float4 position : SV_POSITION, float4 tint : COLOR0, float2 texCoord
 	float3 color = min(BandLight(lit.rgb, unlit), alpha);
 	float4 character = float4(color, alpha);
 
-	// The outline is ink painted behind the character: the character's shape,
-	// grown by OutlineWidth. (1 - alpha) is how much of what is behind a pixel
-	// shows through. On the character that is 0, so the ink is hidden. Outside it
-	// is 1, so the ink is solid. On a soft edge the two blend smoothly.
-	float4 ink = OutlineColor * HighestNeighborAlpha(texCoord);
+	// The outline is the character's shape, grown by OutlineWidth and filled with
+	// ink. Ink only makes up the difference between this pixel's alpha and the
+	// highest alpha nearby. Just outside a solid character that is 1 - 0, so the
+	// ink is solid. Inside it is 1 - 1, so there is none. On a soft edge the two
+	// blend smoothly. A faded character has the same alpha all over, so it gets no
+	// ink inside either, and its outline is as faded as it is.
+	float4 ink = OutlineColor * max(HighestNeighborAlpha(texCoord) - alpha, 0);
 
-	return character + ink * (1 - alpha);
+	return character + ink;
 }
 
 technique CelShade

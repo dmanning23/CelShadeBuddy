@@ -75,12 +75,12 @@ color  = lit.rgb * (banded / level)             // keeps the light's tint
 - Colored lights can leave a slight tint gradient inside a band.
 
 Outline: take the highest alpha from 8 directions at the full width and 8 at
-half width, then put ink behind the character:
+half width, then add ink where the character's own alpha falls short of it:
 ```
-ink    = OutlineColor * highestNeighborAlpha
-result = character + ink * (1 - character.a)    // premultiplied alpha
+ink    = OutlineColor * max(highestNeighborAlpha - character.a, 0)
+result = character + ink                        // premultiplied alpha
 ```
-This keeps soft edges smooth. It is meant for widths up to about 8 pixels.
+This keeps soft edges smooth, and puts no ink inside a faded character. It is meant for widths up to about 8 pixels.
 
 ## Render targets
 - Two full-size targets, `lit` and `unlit`, cleared to transparent.

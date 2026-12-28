@@ -103,7 +103,7 @@ namespace CelShadeBuddyExample
             }
 
             prevKeyboard = keyboard;
-            PointLightAt(Mouse.GetState().Position.ToVector2());
+            AimLightFrom(Mouse.GetState().Position.ToVector2());
 
             base.Update(gameTime);
         }
@@ -122,7 +122,7 @@ namespace CelShadeBuddyExample
         /// <summary>
         /// Shine the light from a spot in the window, as if it hung in front of the fighters.
         /// </summary>
-        void PointLightAt(Vector2 position)
+        void AimLightFrom(Vector2 position)
         {
             var size = GraphicsDevice.Viewport.Bounds.Size.ToVector2();
             var fromCenter = position - size / 2f;

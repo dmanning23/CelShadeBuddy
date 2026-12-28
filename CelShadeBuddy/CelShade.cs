@@ -152,8 +152,10 @@ namespace CelShadeBuddy
 
             SetEffectParameters();
 
+            //Only draw the area inside the game's viewport. A character cut off by its edge would
+            //otherwise get an outline along the cut, out in the letterbox bars.
             SpriteBatch.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, null, null, celShadeEffect);
-            SpriteBatch.Draw(litRenderTarget, Vector2.Zero, Color.White);
+            SpriteBatch.Draw(litRenderTarget, new Vector2(prevViewport.X, prevViewport.Y), prevViewport.Bounds, Color.White);
             SpriteBatch.End();
 
             //The unlit target can't stay bound as a texture, because the next round draws into it.

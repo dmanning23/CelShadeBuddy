@@ -164,6 +164,19 @@ namespace CelShadeBuddy.Tests
             CheckColor("letterbox, after box", At(pixels, 40, 30), Background);
             Check.That("letterbox, viewport restored", after.Bounds == viewport.Bounds, after.Bounds.ToString());
 
+            // The box touches the viewport's edge. That edge isn't part of its silhouette,
+            // so no ink may spill into the letterbox bars.
+            var outlined = NoOutline();
+            outlined.OutlineWidth = 3f;
+            outlined.OutlineColor = Color.Red;
+            ClearOutput(Background);
+            device.Viewport = viewport;
+            Round(outlined, () => Fill(corner, paint), () => Fill(corner, paint));
+            pixels = ReadOutput();
+            CheckColor("letterbox outline, bar left of box", At(pixels, 19, 20), Background);
+            CheckColor("letterbox outline, bar above box", At(pixels, 30, 9), Background);
+            CheckColor("letterbox outline, ink right of box", At(pixels, 41, 20), Color.Red);
+
             ClearOutput(Background);
             Round(settings, () => Fill(Box, paint), () => Fill(Box, paint));
             var bound = device.GetRenderTargets();

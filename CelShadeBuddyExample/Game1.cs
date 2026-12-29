@@ -40,9 +40,16 @@ namespace CelShadeBuddyExample
 
             //The renderer's ambient color is 0.35, which matches AmbientLevel in the presets.
             //Swap its default light for ours.
+            //renderer = new Renderer(this, Content);
+            //renderer.ClearLights();
+            //renderer.DirectionLights.Add(light);
+
             renderer = new Renderer(this, Content);
+            renderer.AmbientColor = new Color(.3f, .3f, .3f);
             renderer.ClearLights();
-            renderer.DirectionLights.Add(light);
+            renderer.AddDirectionalLight(new Vector3(0f, 1f, .1f), new Color(.2f, 0f, .3f));
+            renderer.AddDirectionalLight(new Vector3(-.5f, -1f, -.1f), new Color(1f, .7f, 0f, 0.75f));
+            renderer.AddDirectionalLight(new Vector3(.5f, -1f, .6f), new Color(1f, 1f, .75f));
         }
 
         protected override void Initialize()

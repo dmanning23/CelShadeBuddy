@@ -104,6 +104,7 @@ namespace CelShadeBuddy
             new CelShadeSettings("Soft",         4,    0.35f,  0.6f,  2f),
             new CelShadeSettings("Heavy Ink",    2,    0.35f,  0.2f,  6f),
             new CelShadeSettings("Outline Only", 2,    0.35f,  1f,    3f),
+            new CelShadeSettings("Super Soft",   8,   0.2f,  0.7f, 2f),
         };
 
         #endregion Methods

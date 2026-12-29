@@ -2,10 +2,16 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "C#: CelShadeBuddyExample Debug",
+            "name": "CelShadeBuddyExample Debug",
             "type": "dotnet",
             "request": "launch",
             "projectPath": "${workspaceFolder}/CelShadeBuddyExample/CelShadeBuddyExample.csproj"
+        },
+        {
+            "name": "AnimationLibExample Debug",
+            "type": "dotnet",
+            "request": "launch",
+            "projectPath": "${workspaceFolder}/AnimationLibExample/AnimationLibExample.csproj"
         }
     ]
 }

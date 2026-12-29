@@ -103,9 +103,9 @@ namespace AnimationLibExample
             Renderer = new Renderer(this, Content);
             Renderer.AmbientColor = new Color(.2f, .2f, .2f);
             Renderer.ClearLights();
-            Renderer.AddDirectionalLight(new Vector3(0f, 1f, .1f), new Color(.2f, 0f, .3f));
-            Renderer.AddDirectionalLight(new Vector3(-.5f, -1f, -.1f), new Color(1f, .7f, 0f, 0.75f));
-            Renderer.AddDirectionalLight(new Vector3(.5f, -1f, .6f), new Color(1f, 1f, .75f));
+            Renderer.AddDirectionalLight(new Vector3(0f, 1f, .1f), new Color(.2f, 0f, .3f, 0.5f));
+            Renderer.AddDirectionalLight(new Vector3(-.5f, -1f, -.1f), new Color(1f, .7f, 0.25f, 0.8f));
+            Renderer.AddDirectionalLight(new Vector3(.5f, -1f, .6f), new Color(1f, 1f, .75f, 0.9f));
 
             Renderer.Camera.IgnoreWorldBoundary = true;
 
